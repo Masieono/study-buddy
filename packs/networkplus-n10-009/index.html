@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Study Hub</title>
+<link rel="stylesheet" href="../../engine/engine.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1 id="appTitle">Study Hub</h1>
+    <nav id="nav">
+      <button data-tab="dash" class="active">📊 Dashboard</button>
+      <button data-tab="quiz">📝 Practice Test</button>
+      <button data-tab="cards">🃏 Flashcards</button>
+      <button data-tab="ref">📚 Reference</button>
+    </nav>
+  </div>
+</header>
+<main>
+  <section id="dash"></section>
+  <section id="quiz" class="hide"></section>
+  <section id="cards" class="hide"></section>
+  <section id="ref" class="hide"></section>
+</main>
+
+<script src="../manifest.js"></script>
+<script src="./pack-data.js"></script>
+<script src="../../engine/engine.js"></script>
+</body>
+</html>

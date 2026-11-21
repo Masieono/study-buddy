@@ -1,0 +1,21 @@
+# Local tooling and editor state
+.claude/
+.vscode/
+.idea/
+
+# Local-only study sources: textbooks, PDFs, and ingest drafts. Not redistributed.
+**/Helper Docs/Sources/
+**/Helper Docs/Practice-Questions/
+**/*.pdf
+**/*.epub
+**/*.mobi
+
+# Generated / redundant backups
+**/pack-data.backup.js
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+
+# Local container/env overrides
+.env

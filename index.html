@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Study Buddy — Study Hub</title>
+<link rel="stylesheet" href="./engine/engine.css">
+<style>
+  .hero{padding:34px 0 8px}
+  .hero h1{font-size:1.8rem}
+  .hero p{color:var(--muted);max-width:65ch;margin:10px 0 0}
+  .packgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:16px}
+  .packcard{display:flex;flex-direction:column;align-items:flex-start;gap:10px;background:var(--bg);border:1px solid var(--line);
+    border-radius:12px;padding:18px;margin:0}
+  .packcard .title{font-weight:800;font-size:1rem}
+  .packcard .id{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.76rem;color:var(--muted)}
+  .packcard .open{margin-top:auto}
+  a.btn{display:inline-block;text-decoration:none;background:var(--brand);color:var(--brand-ink);
+    padding:10px 18px;border-radius:10px;font-size:.92rem;font-weight:700;cursor:pointer;transition:.15s}
+  a.btn:hover{filter:brightness(1.07)}
+  a.btn.ghost{background:transparent;color:var(--brand);border:1px solid var(--brand)}
+  a.btn.mini{padding:6px 12px;font-size:.82rem}
+  .footnote{font-size:.8rem;color:var(--muted);margin-top:22px}
+  code{background:var(--chip);padding:1px 6px;border-radius:6px;font-size:.85em}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1 id="appTitle">📚 Study Buddy <span class="badge">Study Hub</span></h1>
+    <nav><a class="btn ghost mini" href="https://github.com/Masieono/study-buddy" target="_blank" rel="noopener">GitHub ↗</a></nav>
+  </div>
+</header>
+<main>
+  <div class="hero">
+    <h1>Pick a study pack</h1>
+    <p>A subject-agnostic study engine: domain-weighted practice tests, spaced-repetition
+      flashcards, PBQ-style ordering/matching drills, typed-recall trainers, and a weak-area
+      dashboard. Everything runs offline and progress is saved in your browser.</p>
+  </div>
+
+  <div class="panel">
+    <h2>📦 Available packs</h2>
+    <div id="packs" class="packgrid">
+      <noscript>
+        <div class="packcard"><span class="title">Study packs need JavaScript to list.</span>
+          Open a pack directly: <a href="./packs/aplus-core2-1202/index.html">A+ Core 2</a> ·
+          <a href="./packs/networkplus-n10-009/index.html">Network+</a> ·
+          <a href="./packs/ccna-200-301/index.html">CCNA</a></div>
+      </noscript>
+    </div>
+    <p class="footnote">Packs are discovered from <code>packs/manifest.js</code>. Each pack keeps
+      its own progress because browser storage is namespaced per pack id. To add a pack, copy
+      <code>engine/pack-template/</code>, then run <code>node tools/build-manifest.js</code>.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Running this app</h2>
+    <p class="sub">Two supported ways to use Study Buddy:</p>
+    <ul>
+      <li><b>Offline file:</b> open this <code>index.html</code> (or any pack's <code>index.html</code>) directly in a browser.</li>
+      <li><b>Container:</b> run <code>./update.sh</code>, then browse to <code>http://localhost:8080/</code>.
+        Re-run <code>./update.sh</code> anytime to pull the newest revision, rebuild, and restart.
+        Your quiz history and flashcard schedule live in your browser, not the container.</li>
+    </ul>
+  </div>
+</main>
+
+<script src="./packs/manifest.js"></script>
+<script>
+(function renderPackList(){
+  const host = document.getElementById("packs");
+  const packs = Array.isArray(window.STUDY_PACKS) ? window.STUDY_PACKS : [];
+  if (!packs.length) {
+    host.insertAdjacentHTML("beforeend",
+      '<div class="packcard"><b>No packs found.</b><span class="id">Run node tools/build-manifest.js</span></div>');
+    return;
+  }
+  host.innerHTML = packs.map(function (p) {
+    const id = String(p.id || "");
+    const title = String(p.title || id);
+    const badge = p.badge ? '<span class="chip">' + escapeHtml(p.badge) + "</span>" : "";
+    return '<div class="packcard">' +
+      '<span class="title">' + escapeHtml(title) + " " + badge + "</span>" +
+      '<span class="id">' + escapeHtml(id) + "</span>" +
+      '<a class="btn open mini" href="./packs/' + encodeURIComponent(id) + '/index.html">Open ▶</a>' +
+      "</div>";
+  }).join("");
+})();
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+</script>
+</body>
+</html>

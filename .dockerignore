@@ -1,0 +1,16 @@
+# Keep the image to the static app only.
+.git
+.github
+.claude
+tools
+node_modules
+**/Helper Docs/Sources
+**/Helper Docs/Practice-Questions
+**/Helper Docs
+**/pack-data.backup.js
+**/*.pdf
+**/*.epub
+**/*.mobi
+**/*.log
+.env
+README.md

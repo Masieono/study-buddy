@@ -1,0 +1,45 @@
+name: validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Regenerate pack manifest
+        run: node tools/build-manifest.js
+
+      - name: Fail if manifest is stale
+        run: git diff --exit-code -- packs/manifest.js
+
+      - name: Validate every pack (contract + render smoke test)
+        shell: bash
+        run: |
+          set -euo pipefail
+          found=0
+          for dir in packs/*/; do
+            if [ -f "${dir}pack-data.js" ]; then
+              found=1
+              node tools/validate-pack.js "$dir" --render
+            fi
+          done
+          [ "$found" -eq 1 ]
+
+      - name: Network+ content regressions
+        run: node tools/test-networkplus-content.js
+
+      - name: Build container image
+        run: docker build -t study-buddy:ci .
