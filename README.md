@@ -38,9 +38,10 @@ is available.
 ./update.sh
 ```
 
-Then browse to <http://localhost:8080/>. The first run builds the image and starts the
-container. Later runs pull the newest revision, rebuild, and restart. Set a different host
-port with `STUDY_BUDDY_PORT=9000 ./update.sh`.
+Then browse to <http://localhost:8003/>. The first run builds the image and starts the
+container. `8003` is the default to avoid the common `8080` conflict on shared test hosts.
+Later runs pull the newest revision, rebuild, and restart. Set a different host
+port with `STUDY_BUDDY_PORT=8004 ./update.sh`.
 
 Manual equivalents:
 
@@ -48,7 +49,7 @@ Manual equivalents:
 docker compose up -d --build
 # or
 docker build -t study-buddy .
-docker run -d --name study-buddy -p 8080:80 --restart unless-stopped study-buddy
+docker run -d --name study-buddy -p 8003:80 --restart unless-stopped study-buddy
 ```
 
 The image is nginx + static files. Study progress lives in your browser, not in the container,
@@ -71,7 +72,7 @@ If the pull cannot fast-forward, commit or stash your local changes first:
 ```text
 index.html                  pack chooser / landing page
 Dockerfile                  nginx image for the static app
-docker-compose.yml          one-service stack (port 8080 by default)
+docker-compose.yml          one-service stack (port 8003 by default)
 nginx.conf                  static-file server configuration
 update.sh                   pull + rebuild + restart helper
 engine/

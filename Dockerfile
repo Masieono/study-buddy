@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Study Buddy — static, offline-first study hub served by nginx.
 # Build:  docker build -t study-buddy .
-# Run:    docker run -d -p 8080:80 --name study-buddy study-buddy
+# Run:    docker run -d -p 8003:80 --name study-buddy study-buddy
 FROM nginx:1.27-alpine
 
 LABEL org.opencontainers.image.title="Study Buddy" \

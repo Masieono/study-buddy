@@ -9,14 +9,14 @@
 #   ./update.sh                 pull + rebuild + restart (default)
 #   ./update.sh --no-pull       rebuild/restart the current checkout
 #   ./update.sh --no-start      pull only, leave the running container alone
-#   STUDY_BUDDY_PORT=9000 ./update.sh
+#   STUDY_BUDDY_PORT=8004 ./update.sh
 #
 # First run also works: it builds and starts the container.
 # =============================================================================
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-PORT="${STUDY_BUDDY_PORT:-8080}"
+PORT="${STUDY_BUDDY_PORT:-8003}"
 DO_PULL=1
 DO_START=1
 
@@ -31,7 +31,7 @@ Study Buddy updater
   ./update.sh                 pull + rebuild + restart (default)
   ./update.sh --no-pull       rebuild/restart the current checkout
   ./update.sh --no-start      pull only, leave the running container alone
-  STUDY_BUDDY_PORT=9000 ./update.sh
+  STUDY_BUDDY_PORT=8004 ./update.sh
 
 First run also works: it builds and starts the container.
 Progress is stored in your browser, not in the container.
