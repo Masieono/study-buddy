@@ -30,14 +30,23 @@ function readMeta(dir) {
 }
 
 const packs = [];
+const seenIds = new Set();
+const ID_RE = /^[a-z0-9][a-z0-9-]*$/; // same rule validate-pack.js enforces on PACK_META.id
 fs.readdirSync(packsDir, { withFileTypes: true })
   .filter((d) => d.isDirectory())
   .map((d) => d.name)
   .sort()
   .forEach((name) => {
     const meta = readMeta(path.join(packsDir, name));
-    if (!meta) return;
-    packs.push({ id: meta.id || name, title: meta.title || name, badge: meta.badge || '' });
+    if (!meta) { console.warn('! skipping packs/' + name + ': pack-data.js missing or failed to load'); return; }
+    const id = meta.id || name;
+    // Pack ids are interpolated into navigation URLs and inline handlers, and
+    // they namespace localStorage: a bad or duplicate id 404s the links or
+    // interleaves two packs' saved progress.
+    if (!ID_RE.test(id)) { console.warn('! skipping packs/' + name + ': PACK_META.id ' + JSON.stringify(id) + ' is not a safe pack id'); return; }
+    if (seenIds.has(id)) { console.warn('! skipping packs/' + name + ': duplicate pack id ' + id + ' (already listed)'); return; }
+    seenIds.add(id);
+    packs.push({ id, title: meta.title || name, badge: meta.badge || '' });
   });
 
 const body =
