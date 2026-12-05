@@ -41,5 +41,8 @@ jobs:
       - name: Network+ content regressions
         run: node tools/test-networkplus-content.js
 
+      - name: Engine robustness regressions
+        run: node tools/test-engine-robustness.js
+
       - name: Build container image
         run: docker build -t study-buddy:ci .

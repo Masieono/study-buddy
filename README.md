@@ -98,6 +98,15 @@ See [`engine/PACK_FORMAT.md`](engine/PACK_FORMAT.md) for the full data contract.
 4. Run `node tools/build-manifest.js`.
 5. Validate with `node tools/validate-pack.js packs/<your-pack-id> --render`.
 
+## Trust and security
+
+A pack is a `pack-data.js` file loaded as a script, so like any JavaScript you run,
+a pack can execute code in the page. Only add packs from sources you trust, and
+treat the `tools/` scripts the same way: they load pack data to validate and
+index it, which runs that code on your machine too. Study progress never leaves
+the browser; it is stored in `localStorage`, namespaced per pack, with no network
+calls anywhere in the engine.
+
 ## Validation and CI
 
 ```bash
@@ -106,6 +115,7 @@ node tools/validate-pack.js packs/aplus-core2-1202 --render
 node tools/validate-pack.js packs/networkplus-n10-009 --render
 node tools/validate-pack.js packs/ccna-200-301 --render
 node tools/test-networkplus-content.js
+node tools/test-engine-robustness.js
 ```
 
 GitHub Actions runs the same checks on every push and pull request, plus a container build.

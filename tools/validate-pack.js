@@ -61,6 +61,10 @@ const M = P.PACK_META;
 if (typeof M === 'object' && M) {
   if (/^[a-z0-9][a-z0-9-]*$/.test(M.id || '')) ok('id is localStorage-safe: ' + M.id);
   else bad('id must match /^[a-z0-9][a-z0-9-]*$/ (got ' + JSON.stringify(M.id) + ')');
+  // Every navigation URL is built from the id ("../<id>/index.html"), so an id
+  // that differs from the folder name 404s the hub card and the pack switcher.
+  if (M.id === path.basename(packDir)) ok('id matches the pack folder name');
+  else bad('id must match the pack folder name (expected ' + JSON.stringify(path.basename(packDir)) + ', got ' + JSON.stringify(M.id) + ')');
   ['title', 'badge', 'refIntro'].forEach((k) => {
     if (isStr(M[k])) ok(k + ' present'); else bad('PACK_META.' + k + ' must be a non-empty string');
   });
@@ -71,14 +75,24 @@ section('OBJECTIVES / DOMAINS / DOMAIN_WEIGHT');
 const objs = Object.keys(P.OBJECTIVES || {});
 const domIds = Object.keys(P.DOMAINS || {}).map(Number).sort((a, b) => a - b);
 if (objs.length) ok(objs.length + ' objectives'); else bad('OBJECTIVES is empty');
+// Objective keys are interpolated into onclick handlers and titles, and domOf
+// splits them on ".", so they must be plain N.M tokens per PACK_FORMAT.md.
+const badFormat = objs.filter((o) => !/^\d+\.\d+$/.test(o));
+if (badFormat.length === 0) ok('objective keys are N.M tokens');
+else bad('objective keys must be N.M numbers (got ' + badFormat.slice(0, 3).join(', ') + ')');
 const badPrefix = objs.filter((o) => !domIds.includes(parseInt(o.split('.')[0], 10)));
 if (badPrefix.length === 0) ok('every objective maps to a declared domain');
 else bad('objectives with no matching domain: ' + badPrefix.join(', '));
 const wKeys = Object.keys(P.DOMAIN_WEIGHT || {}).map(Number).sort((a, b) => a - b);
 if (JSON.stringify(wKeys) === JSON.stringify(domIds)) ok('DOMAIN_WEIGHT keys match DOMAINS');
 else bad('DOMAIN_WEIGHT keys [' + wKeys + '] != DOMAINS [' + domIds + ']');
-const wSum = Object.values(P.DOMAIN_WEIGHT || {}).reduce((a, b) => a + b, 0);
+const wVals = Object.values(P.DOMAIN_WEIGHT || {});
+const wSum = wVals.reduce((a, b) => a + b, 0);
 if (Math.abs(wSum - 1) < 1e-9) ok('DOMAIN_WEIGHT sums to 1'); else bad('DOMAIN_WEIGHT sums to ' + wSum);
+// A sum of 1 alone admits negative weights, which the engine turns into
+// negative question quotas (slice(0, -n) grabs the wrong end of the pool).
+if (wVals.every((w) => typeof w === 'number' && w > 0 && w <= 1)) ok('each domain weight is within (0, 1]');
+else bad('each DOMAIN_WEIGHT value must be a number in (0, 1]');
 
 /* ---- QUESTIONS ---- */
 section('QUESTIONS');
@@ -171,7 +185,7 @@ section('DRILL_SETS');
 const D = P.DRILL_SETS || [];
 if (!Array.isArray(D)) bad('DRILL_SETS must be an array');
 else {
-  const ids = new Set(['dash', 'quiz', 'cards', 'ref']);
+  const ids = new Set(['dash', 'quiz', 'cards', 'packs', 'ref']); // 'packs' is engine-injected too
   D.forEach((d, i) => {
     const tag = 'drill#' + i + (d && d.id ? ' (' + d.id + ')' : '');
     if (!d || typeof d !== 'object') { bad(tag + ' is not an object'); return; }
@@ -180,6 +194,7 @@ else {
     else if (ids.has(d.id)) bad(tag + ' id collides with a reserved tab or another drill'); else ids.add(d.id);
     if (!isStr(d.tabLabel)) bad(tag + ' missing tabLabel');
     if (!isStr(d.title)) bad(tag + ' missing title');
+    if (!isStr(d.hint)) bad(tag + ' missing hint');
     if (!Array.isArray(d.items) || !d.items.length) bad(tag + ' needs >=1 item');
     else d.items.forEach((it, j) => {
       const t = tag + ' item#' + j;
@@ -229,27 +244,49 @@ else ok('every objective has at least one question');
 /* ---- optional render smoke test ---- */
 if (doRender) {
   section('render smoke test');
-  const mkEl = () => ({ innerHTML: '', textContent: '', value: '', dataset: {}, style: {}, disabled: false,
+  const elements = new Map();
+  const mkEl = () => ({ innerHTML: '', textContent: '', value: '', dataset: {}, style: {}, disabled: false, open: false,
     classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     addEventListener() {}, appendChild() {}, insertBefore() {}, insertAdjacentHTML() {},
-    querySelectorAll() { return []; }, querySelector() { return null; }, scrollIntoView() {},
+    querySelectorAll() { return []; }, querySelector() { return null; }, scrollIntoView() {}, focus() {},
     selectedOptions: [{ textContent: 'x' }], parentNode: { insertBefore() {} } });
+  // Shared element cache: the old stub returned a fresh object per lookup, so
+  // no cross-call state existed and missing shell elements were invisible.
+  const el = id => { if (!elements.has(id)) elements.set(id, mkEl()); return elements.get(id); };
   const store = {};
   const rctx = {
     console,
     alert: (m) => { throw new Error('unexpected alert: ' + m); },
     window: {},
-    document: { title: '', getElementById: mkEl, querySelector: mkEl, querySelectorAll: () => [], createElement: mkEl, addEventListener() {}, body: mkEl() },
-    localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } }
+    document: { title: '', getElementById: el, querySelector: () => mkEl(), querySelectorAll(selector) {
+      if (selector === '#choices .choice') return [...el('quiz').innerHTML.matchAll(/data-orig="(\d+)"/g)].map(m => ({ ...mkEl(), dataset: { orig: m[1] } }));
+      return [];
+    }, createElement: mkEl, addEventListener() {}, body: mkEl() },
+    localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
+    __el: el
   };
   vm.createContext(rctx);
   const enginePath = path.join(ROOT, 'engine', 'engine.js');
   const combined = src.replace(/\nglobalThis\.__PACK__=.*$/s, '') + '\n' +
-    fs.readFileSync(enginePath, 'utf8') +
-    '\nrenderDash();renderQuizHome();renderCards();renderRef();renderPBQHome();renderPacks();\n';
+    fs.readFileSync(enginePath, 'utf8') + `
+renderDash();renderQuizHome();renderCards();renderRef();renderPBQHome();renderPacks();
+DRILLS.forEach(function(d){renderDrillSet(d.id);});
+(function(){ // one full quiz: start, answer (single or multi), finish
+  __el('qscope').value='all';__el('qcount').value='10';__el('qdifficulty').value='all';__el('qkind').value='all';
+  startQuiz();
+  if(Array.isArray(quiz.qs[0].a)){quiz.sel=new Set(quiz.qs[0].a);submitMulti();}else answer(quiz.qs[0].a);
+  finishQuiz();
+})();
+if(FLASHCARDS.length){startDeck('all');flip();grade(4);} // one flashcard round-trip
+if(PBQS.length){ // one PBQ through check + finish
+  pbqSession={items:PBQS.slice(0,1),i:0,score:0,answered:false,working:null};
+  showPBQ();checkPBQ();nextPBQ();
+}
+`;
   try {
     vm.runInContext(combined, rctx, { filename: 'render.js' });
-    ok('pack-data.js + engine.js loaded; Dashboard/Test/Flashcards/Reference/PBQ all rendered');
+    ok('pack-data.js + engine.js loaded; dashboard, tests, cards, drills, PBQ, packs, and reference rendered');
+    ok('one quiz, flashcard, and PBQ flow completed without throwing');
     ok('document.title = ' + JSON.stringify(rctx.document.title));
   } catch (e) { bad('render failed: ' + (e && e.message)); }
 }

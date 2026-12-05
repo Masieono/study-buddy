@@ -18,16 +18,34 @@ const domainIds = () => Object.keys(DOMAINS).map(Number).sort((a,b)=>a-b);
 const progressNamespace = PACK_META.id + (PACK_META.progressRevision ? "_" + PACK_META.progressRevision : "");
 const LS = {
   stats:`${progressNamespace}_stats`,     // { "2.6": {correct, total} }
-  cards:`${progressNamespace}_cards`,     // { cardKey: {ef, interval, reps, due} }
+  cards:`${progressNamespace}_cards`,     // { cardKey: {ef, interval, reps, dueTs} }
   history:`${progressNamespace}_history`, // [{score,total,mode}]  (no timestamps: kept simple)
   served:`${progressNamespace}_served`    // { qKey: timesServed } — drives no-repeat rotation
 };
-const load = (k,def)=>{try{return JSON.parse(localStorage.getItem(k))||def}catch(e){return def}};
-const save = (k,v)=>localStorage.setItem(k,JSON.stringify(v));
-let stats = load(LS.stats,{});
-let cardState = load(LS.cards,{});
-let history = load(LS.history,[]);
-let served = load(LS.served,{});
+const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const load = (k,def)=>{try{const v=JSON.parse(localStorage.getItem(k));return (v===undefined||v===null)?def:v}catch(e){return def}};
+// A full or blocked localStorage must never crash a quiz mid-answer: saving
+// fails quietly, progress lives in memory for the session, and one console
+// warning fires. Without this, recordAnswer threw before feedback rendered,
+// repeat clicks double-scored, and finishQuiz never showed results.
+let saveWarned=false;
+const save = (k,v)=>{
+  try{localStorage.setItem(k,JSON.stringify(v));}
+  catch(e){if(!saveWarned){saveWarned=true;console.warn("Study Buddy: progress could not be saved (browser storage is full or blocked). It will last for this session only.");}}
+};
+// Saved values are validated, not just JSON-parsed: valid JSON of the wrong
+// type (or a poisoned entry) used to fall through and crash rendering or
+// inject markup. Invalid pieces are dropped; the rest of the record survives.
+const validStat = s => isObj(s) && Number.isFinite(s.correct) && Number.isFinite(s.total);
+const validHistoryEntry = h => isObj(h) && typeof h.mode === "string" && Number.isFinite(h.score) && Number.isFinite(h.total) && h.total > 0;
+const rawStats=load(LS.stats,null), rawCards=load(LS.cards,null), rawHistory=load(LS.history,null), rawServed=load(LS.served,null);
+let stats=isObj(rawStats)?Object.fromEntries(Object.entries(rawStats).filter(([,s])=>validStat(s))):{};
+let cardState=isObj(rawCards)?rawCards:{};
+let served=isObj(rawServed)?Object.fromEntries(Object.entries(rawServed).filter(([,n])=>Number.isFinite(n))):{};
+let history=Array.isArray(rawHistory)?rawHistory.filter(validHistoryEntry):[];
+// Practice history is display-only, so it is capped instead of growing until
+// the localStorage quota trips the save guard above.
+const MAX_HISTORY=50;
 const hasEarlierProgress = !!PACK_META.progressRevision && ["stats","cards","history","served"].some(k => Object.keys(load(`${PACK_META.id}_${k}`, {})).length > 0);
 
 function recordAnswer(obj,correct){
@@ -89,7 +107,15 @@ const packOpenUrl=id=>"../"+id+"/index.html";
 
 const refNavBtn = document.querySelector('#nav button[data-tab="ref"]');
 const refSection = document.getElementById("ref");
-(DRILL_SETS||[]).forEach(d=>{
+// Optional globals: PACK_FORMAT.md says a pack may omit DRILL_SETS entirely,
+// so guard the identifier itself (a bare `DRILL_SETS||[]` still throws on an
+// undeclared identifier). REFERENCE_SECTIONS gets the same treatment below.
+const DRILLS = typeof DRILL_SETS !== "undefined" && Array.isArray(DRILL_SETS) ? DRILL_SETS : [];
+// A drill id colliding with a built-in tab would create a duplicate DOM id
+// (getElementById resolves to whichever lands first), so such sets are skipped.
+const RESERVED_TABS = new Set(["dash","quiz","cards","packs","ref"]);
+const activeDrillSets = DRILLS.filter(d => d && d.id && !RESERVED_TABS.has(d.id));
+activeDrillSets.forEach(d=>{
   const btn=document.createElement("button");
   btn.dataset.tab=d.id; btn.textContent=d.tabLabel;
   refNavBtn.parentNode.insertBefore(btn,refNavBtn);
@@ -106,8 +132,8 @@ const packsSection=document.createElement("section");
 packsSection.id="packs"; packsSection.className="hide";
 refSection.parentNode.insertBefore(packsSection,refSection);
 
-const tabs=["dash","quiz","cards",...(DRILL_SETS||[]).map(d=>d.id),"packs","ref"];
-const drillSetIds=new Set((DRILL_SETS||[]).map(d=>d.id));
+const tabs=["dash","quiz","cards",...activeDrillSets.map(d=>d.id),"packs","ref"];
+const drillSetIds=new Set(activeDrillSets.map(d=>d.id));
 document.getElementById("nav").addEventListener("click",e=>{
   if(e.target.tagName!=="BUTTON")return;
   const t=e.target.dataset.tab;
@@ -130,21 +156,24 @@ function accTag(p){return p>=80?"tag-g":p>=70?"tag-w":"tag-b";}
 
 function renderDash(){
   const el=document.getElementById("dash");
-  const totalAns=Object.values(stats).reduce((s,o)=>s+o.total,0);
-  const totalCor=Object.values(stats).reduce((s,o)=>s+o.correct,0);
-  const overall=totalAns?Math.round(totalCor/totalAns*100):0;
-  const dueCards=FLASHCARDS.filter(c=>isDue(c)).length;
-  const attempted=Object.keys(stats).length;
-
-  // per-objective rows sorted worst-first among those with data
+  // Build rows from the pack's objectives only: stats keys for objectives that
+  // no longer exist (retired in a content revision) used to leak into the
+  // headline totals while the bars silently dropped them.
   const rows=Object.keys(OBJECTIVES).map(obj=>{
     const s=stats[obj]; const p=s&&s.total?Math.round(s.correct/s.total*100):null;
-    return {obj,p,total:s?s.total:0};
+    return {obj,p,total:s?s.total:0,correct:s?s.correct:0};
   });
+  const totalAns=rows.reduce((s,r)=>s+r.total,0);
+  const totalCor=rows.reduce((s,r)=>s+r.correct,0);
+  const overall=totalAns?Math.round(totalCor/totalAns*100):0;
+  const dueCards=FLASHCARDS.filter(c=>isDue(c)).length;
+  const attempted=rows.filter(r=>r.total>0).length;
+
+  // per-objective rows sorted worst-first among those with data
   const withData=rows.filter(r=>r.total>0).sort((a,b)=>a.p-b.p);
   const noData=rows.filter(r=>r.total===0);
 
-  let weakList = withData.slice(0,5).map(r=>`<li style="cursor:pointer" title="Click to drill objective ${r.obj}" onclick="drillObjective('${r.obj}')"><b>${r.obj}</b> ${OBJECTIVES[r.obj]} — <span class="${accTag(r.p)}">${r.p}%</span> <span class="muted">(${r.total} answered)</span> <span class="muted" style="font-size:.8em">▶ drill</span></li>`).join("");
+  let weakList = withData.slice(0,5).map(r=>`<li style="cursor:pointer" title="Click to drill objective ${r.obj}" onclick="drillObjective('${r.obj}')"><b>${r.obj}</b> ${escHTML(OBJECTIVES[r.obj])} — <span class="${accTag(r.p)}">${r.p}%</span> <span class="muted">(${r.total} answered)</span> <span class="muted" style="font-size:.8em">▶ drill</span></li>`).join("");
   if(!weakList) weakList='<li class="muted">Take a practice test to reveal your weak objectives.</li>';
 
   el.innerHTML=`
@@ -153,7 +182,7 @@ function renderDash(){
     ${hasEarlierProgress?`<p class="note">This corrected content edition uses a fresh progress history. Earlier scores and schedules remain saved separately in this browser because their answers and objective tags may have changed.</p>`:""}
     <div class="grid">
       <div class="stat"><div class="n">${totalAns}</div><div class="l">Questions answered</div></div>
-      <div class="stat"><div class="n" style="color:${accColor(overall)}">${overall}%</div><div class="l">Overall accuracy</div></div>
+      <div class="stat"><div class="n" style="${totalAns?"color:"+accColor(overall):""}">${totalAns?overall+"%":"—"}</div><div class="l">Overall accuracy</div></div>
       <div class="stat"><div class="n">${attempted}/${Object.keys(OBJECTIVES).length}</div><div class="l">Objectives touched</div></div>
       <div class="stat"><div class="n">${dueCards}</div><div class="l">Flashcards due now</div></div>
     </div>
@@ -174,7 +203,7 @@ function renderDash(){
 
   <div class="panel">
     <h2>Recent practice tests</h2>
-    ${history.length?`<ol style="padding-left:20px">${history.slice(-8).reverse().map(h=>`<li>${h.mode}: <b class="${accTag(Math.round(h.score/h.total*100))}">${Math.round(h.score/h.total*100)}%</b> (${h.score}/${h.total})</li>`).join("")}</ol>`:'<p class="muted">No tests taken yet.</p>'}
+    ${history.length?`<ol style="padding-left:20px">${history.slice(-8).reverse().map(h=>`<li>${escHTML(h.mode)}: <b class="${accTag(Math.round(h.score/h.total*100))}">${Math.round(h.score/h.total*100)}%</b> (${h.score}/${h.total})</li>`).join("")}</ol>`:'<p class="muted">No tests taken yet.</p>'}
     <div class="row" style="margin-top:14px">
       <button class="btn ghost mini" onclick="resetProgress()">Reset all progress</button>
     </div>
@@ -188,11 +217,11 @@ function renderObjBars(rows){
   // group by domain
   let html="";
   domainIds().forEach(d=>{
-    html+=`<h3>${d}.0 ${DOMAINS[d]} <span class="muted" style="font-weight:400">· ${Math.round(DOMAIN_WEIGHT[d]*100)}%</span></h3>`;
+    html+=`<h3>${d}.0 ${escHTML(DOMAINS[d])} <span class="muted" style="font-weight:400">· ${Math.round(DOMAIN_WEIGHT[d]*100)}%</span></h3>`;
     rows.filter(r=>domOf(r.obj)===d).forEach(r=>{
       const p=r.p, has=r.total>0;
       const fill=has?Math.max(p,MIN_BAR_PCT):0;
-      const name=OBJECTIVES[r.obj]||"";
+      const name=escHTML(OBJECTIVES[r.obj]||"");
       html+=`<div class="obar" style="cursor:pointer" title="${r.obj} — ${name} · click to drill this objective" onclick="drillObjective('${r.obj}')">
         <span class="chip" title="${r.obj} — ${name}">${r.obj}</span>
         <span class="oname">${name}</span>
@@ -236,8 +265,8 @@ QUESTIONS.forEach(q=>{q.kind=inferQuestionKind(q);q.difficulty=inferQuestionDiff
 function renderQuizHome(){
   quizKeyState=null;
   const el=document.getElementById("quiz");
-  const domOpts=domainIds().map(d=>`<option value="dom${d}">Domain ${d}.0 — ${DOMAINS[d]}</option>`).join("");
-  const objOpts=Object.keys(OBJECTIVES).map(o=>`<option value="obj${o}">${o} — ${OBJECTIVES[o]}</option>`).join("");
+  const domOpts=domainIds().map(d=>`<option value="dom${d}">Domain ${d}.0 — ${escHTML(DOMAINS[d])}</option>`).join("");
+  const objOpts=Object.keys(OBJECTIVES).map(o=>`<option value="obj${o}">${o} — ${escHTML(OBJECTIVES[o])}</option>`).join("");
   el.innerHTML=`
   <div class="panel">
     <h2>Practice Test</h2>
@@ -357,7 +386,7 @@ function renderQuestion(){
   const submit=multi?`<div class="row" id="submitRow" style="margin-top:12px"><button class="btn" onclick="submitMulti()">Submit answer</button></div>`:"";
   el.innerHTML=`
   <div class="panel">
-    <div class="qmeta"><span>Question ${i+1} of ${qs.length}</span><span><span class="chip" title="${OBJECTIVES[q.obj]||''}">Obj ${q.obj}</span> ${q.difficulty?`<span class="chip">${DIFFICULTY_LABEL[q.difficulty]||q.difficulty}</span>`:""} ${q.kind?`<span class="chip">${KIND_LABEL[q.kind]||q.kind}</span>`:""}</span></div>
+    <div class="qmeta"><span>Question ${i+1} of ${qs.length}</span><span><span class="chip" title="${escHTML(OBJECTIVES[q.obj]||'')}">Obj ${q.obj}</span> ${q.difficulty?`<span class="chip">${DIFFICULTY_LABEL[q.difficulty]||q.difficulty}</span>`:""} ${q.kind?`<span class="chip">${KIND_LABEL[q.kind]||q.kind}</span>`:""}</span></div>
     <div class="progbar"><i style="width:${i/qs.length*100}%"></i></div>
     <p style="font-size:1.05rem;font-weight:600">${escHTML(q.q)}</p>
     <p class="muted" style="font-size:.78rem;margin:2px 0 8px">${keyhint}</p><div id="choices">${choices}</div>${submit}<div id="fb"></div>
@@ -420,7 +449,7 @@ function onQuizKey(e){
     if(e.key==="ArrowDown"){e.preventDefault();setFocus(quiz.focus<0?0:quiz.focus+1);}
     else if(e.key==="ArrowUp"){e.preventDefault();setFocus(quiz.focus<0?0:quiz.focus-1);}
     else if(/^[1-9]$/.test(e.key)){const i=+e.key-1;if(i<btns.length){e.preventDefault();pickDisplayed(i);}}
-    else if(/^[a-hA-H]$/.test(e.key)){const i=e.key.toLowerCase().charCodeAt(0)-97;if(i<btns.length){e.preventDefault();pickDisplayed(i);}}
+    else if(/^[a-zA-Z]$/.test(e.key)){const i=e.key.toLowerCase().charCodeAt(0)-97;if(i<btns.length){e.preventDefault();pickDisplayed(i);}}
     else if(e.key===" "&&isMulti(q)&&quiz.focus>=0){e.preventDefault();pickDisplayed(quiz.focus);}
     else if(e.key==="Enter"){e.preventDefault();if(isMulti(q)){if(quiz.sel.size)submitMulti();}else if(quiz.focus>=0)pickDisplayed(quiz.focus);}
   }else if(quizKeyState==="feedback"){
@@ -448,19 +477,21 @@ function qbSearch(){
   box.className="";
   box.innerHTML=`<p class="note">${hits.length} match${hits.length===1?"":"es"}${hits.length>40?" (showing first 40)":""}:</p>`+shown.map(x=>{
     const ans=isMulti(x)?x.a.map(k=>x.c[k]).join(" · "):x.c[x.a];
-    return `<details><summary><span class="chip" title="${OBJECTIVES[x.obj]||''}">${x.obj}</span> ${escHTML(x.q)}</summary>`+
+    return `<details><summary><span class="chip" title="${escHTML(OBJECTIVES[x.obj]||'')}">${x.obj}</span> ${escHTML(x.q)}</summary>`+
       `${x.practice===false?`<p class="note"><b>Supplemental — excluded from scored practice.</b> ${escHTML(x.scopeNote||"Objective fit needs review.")}</p>`:""}<p style="margin:6px 0"><b class="tag-g">Answer:</b> ${escHTML(ans)}</p><p class="muted" style="margin:6px 0">${escHTML(x.e)}</p></details>`;
   }).join("");
 }
 function nextQuestion(){if(quiz.i<quiz.qs.length-1){quiz.i++;renderQuestion();}else finishQuiz();}
 function resultBreakdown(results,key,labels){
   const groups={};results.forEach(r=>{const k=r.q[key];if(k==null)return;groups[k]=groups[k]||{c:0,t:0};groups[k].t++;if(r.correct)groups[k].c++;});
-  return Object.entries(groups).map(([k,v])=>`<span class="chip">${labels[k]||k}: ${Math.round(v.c/v.t*100)}% (${v.c}/${v.t})</span>`).join(" ");
+  return Object.entries(groups).map(([k,v])=>`<span class="chip">${escHTML(labels[k]||k)}: ${Math.round(v.c/v.t*100)}% (${v.c}/${v.t})</span>`).join(" ");
 }
 function finishQuiz(){
   quizKeyState=null;
   const {score,qs,scopeLabel,results}=quiz;const pct=Math.round(score/qs.length*100);
-  history.push({score,total:qs.length,mode:scopeLabel});save(LS.history,history);
+  history.push({score,total:qs.length,mode:scopeLabel});
+  if(history.length>MAX_HISTORY)history=history.slice(-MAX_HISTORY);
+  save(LS.history,history);
   document.getElementById("quiz").innerHTML=`
   <div class="panel" style="text-align:center"><h2>Test complete</h2>
     <div class="stat" style="display:inline-block;min-width:180px;margin:10px auto"><div class="n" style="font-size:2.4rem;color:${accColor(pct)}">${pct}%</div><div class="l">${score} / ${qs.length} correct</div></div>
@@ -482,7 +513,7 @@ function renderPBQHome(){
   document.getElementById("quiz").innerHTML=`
   <div class="panel"><h2>PBQ Practice</h2>
     <p class="sub">Interactive ordering, matching, configuration, and interpretation drills. Each completed item feeds its objective on the dashboard.</p>
-    <div class="row"><select id="pbqscope"><option value="all">All domains (${PBQS.length})</option>${domainIds().map(d=>`<option value="${d}">Domain ${d}.0 — ${DOMAINS[d]}</option>`).join("")}</select><button class="btn" onclick="startPBQs()">Start shuffled set ▶</button><button class="btn ghost" onclick="renderQuizHome()">Back to tests</button></div>
+    <div class="row"><select id="pbqscope"><option value="all">All domains (${PBQS.length})</option>${domainIds().map(d=>`<option value="${d}">Domain ${d}.0 — ${escHTML(DOMAINS[d])}</option>`).join("")}</select><button class="btn" onclick="startPBQs()">Start shuffled set ▶</button><button class="btn ghost" onclick="renderQuizHome()">Back to tests</button></div>
     <p class="note">${counts.order} ordering drills · ${counts.match} matching/configuration/interpretation drills</p>
   </div>
   <div class="panel"><h2>Available drills</h2>${PBQS.map(p=>`<div class="obar"><b>${p.obj}</b><span>${escHTML(p.title)}</span><span class="chip">${p.type}</span></div>`).join("")}</div>`;
@@ -511,7 +542,11 @@ function renderOrderRows(){
 }
 function movePBQ(i,delta){if(pbqSession.answered)return;const j=i+delta;if(j<0||j>=pbqSession.working.length)return;[pbqSession.working[i],pbqSession.working[j]]=[pbqSession.working[j],pbqSession.working[i]];document.getElementById("pbqwork").innerHTML=renderOrderRows();}
 function checkPBQ(){
-  if(pbqSession.answered)return;const p=pbqSession.items[pbqSession.i];let ok=false;let correctHtml="";
+  if(pbqSession.answered)return;const p=pbqSession.items[pbqSession.i];
+  // An unscoreable drill (a match with no pairs) must not credit a correct
+  // answer to the objective: it is skipped with a message instead.
+  if(p.type!=="order"&&!(Array.isArray(p.pairs)&&p.pairs.length)){alert("This drill is misconfigured (no answer pairs), so it was not scored.");return;}
+  let ok=false;let correctHtml="";
   if(p.type==="order"){
     ok=p.items.every((item,i)=>pbqSession.working[i]===item);
     correctHtml=`<ol>${p.items.map(x=>`<li>${escHTML(x)}</li>`).join("")}</ol>`;
@@ -527,7 +562,10 @@ function checkPBQ(){
 }
 function nextPBQ(){
   if(pbqSession.i<pbqSession.items.length-1){pbqSession.i++;showPBQ();return;}
-  const total=pbqSession.items.length,pct=Math.round(pbqSession.score/total*100);history.push({score:pbqSession.score,total,mode:"PBQ practice"});save(LS.history,history);
+  const total=pbqSession.items.length,pct=Math.round(pbqSession.score/total*100);
+  history.push({score:pbqSession.score,total,mode:"PBQ practice"});
+  if(history.length>MAX_HISTORY)history=history.slice(-MAX_HISTORY);
+  save(LS.history,history);
   document.getElementById("quiz").innerHTML=`<div class="panel" style="text-align:center"><h2>PBQ set complete</h2><div class="stat" style="display:inline-block;min-width:180px"><div class="n" style="color:${accColor(pct)}">${pct}%</div><div class="l">${pbqSession.score} / ${total} correct</div></div><div class="row" style="justify-content:center;margin-top:16px"><button class="btn" onclick="renderPBQHome()">New PBQ set</button><button class="btn ghost" onclick="renderQuizHome()">Practice tests</button></div></div>`;
 }
 
@@ -554,6 +592,11 @@ function gradeCard(c,quality){ // quality: 1 again,3 hard,4 good,5 easy
     else s.interval=Math.round(s.interval*s.ef);
     s.ef=Math.max(1.3,s.ef+(0.1-(5-quality)*(0.08+(5-quality)*0.02)));
   }
+  // Caps: without them, hundreds of Easy grades compound the interval until
+  // dueTs overflows to Infinity, which serializes to null and leaves the card
+  // permanently due after a reload. A year out is far beyond useful spacing.
+  if(s.interval>365)s.interval=365;
+  if(s.ef>3)s.ef=3;
   s.dueTs=nowTs()+s.interval*DAY;
   cardState[k]=s;save(LS.cards,cardState);
 }
@@ -561,7 +604,7 @@ let deck=null;
 function renderCards(){
   const el=document.getElementById("cards");
   const objOrder=Object.keys(OBJECTIVES);
-  const objOpts=[...new Set(FLASHCARDS.map(c=>c.obj))].sort((a,b)=>objOrder.indexOf(a)-objOrder.indexOf(b)).map(o=>`<option value="${o}">${o}${OBJECTIVES[o]?" — "+OBJECTIVES[o]:""}</option>`).join("");
+  const objOpts=[...new Set(FLASHCARDS.map(c=>c.obj))].sort((a,b)=>objOrder.indexOf(a)-objOrder.indexOf(b)).map(o=>`<option value="${o}">${o}${OBJECTIVES[o]?" — "+escHTML(OBJECTIVES[o]):""}</option>`).join("");
   const due=FLASHCARDS.filter(isDue);
   el.innerHTML=`
   <div class="panel">
@@ -631,7 +674,7 @@ function utilTable(list){
     list.map(u=>`<tr><td><code>${escHTML(u.cmd)}</code></td><td>${escHTML(u.name)}</td><td>${escHTML(u.desc)}</td><td><span class="chip">${escHTML(u.obj)}</span></td></tr>`).join("")+`</table>`;
 }
 const drillDeck={},drillSession={};
-function drillSetById(id){return (DRILL_SETS||[]).find(d=>d.id===id);}
+function drillSetById(id){return DRILLS.find(d=>d.id===id);}
 function renderDrillSet(id){
   const d=drillSetById(id);const el=document.getElementById(id);
   const cats=[...new Set(d.items.map(u=>u.cat))];
@@ -639,7 +682,7 @@ function renderDrillSet(id){
   el.innerHTML=`
   <div class="panel">
     <h2>${escHTML(d.title)}${d.objTag?` <span class="chip">${escHTML(d.objTag)}</span>`:""}</h2>
-    <p class="sub">${d.hint}</p>
+    <p class="sub">${d.hint||""}</p>
     <div class="row">
       <select id="${id}-scope">
         <option value="all">All (${d.items.length})</option>
@@ -719,7 +762,7 @@ function nextDrillItem(id){
    REFERENCE — rendered from pack-supplied REFERENCE_SECTIONS:[{title,html}]
    ========================================================================== */
 function renderRef(){
-  const sections=REFERENCE_SECTIONS||[];
+  const sections=typeof REFERENCE_SECTIONS!=="undefined"&&Array.isArray(REFERENCE_SECTIONS)?REFERENCE_SECTIONS:[];
   document.getElementById("ref").innerHTML=`
   <div class="panel">
     <h2>Quick Reference</h2>
