@@ -209,6 +209,10 @@ function renderDash(){
     </div>
   </div>`;
 }
+// Floor for the accuracy bar fill so a measured 0% still paints a visible red
+// sliver instead of an empty track. Numbers stay honest: the label still reads 0%.
+const MIN_BAR_PCT = 3;
+
 function renderObjBars(rows){
   // group by domain
   let html="";
@@ -216,11 +220,12 @@ function renderObjBars(rows){
     html+=`<h3>${d}.0 ${escHTML(DOMAINS[d])} <span class="muted" style="font-weight:400">· ${Math.round(DOMAIN_WEIGHT[d]*100)}%</span></h3>`;
     rows.filter(r=>domOf(r.obj)===d).forEach(r=>{
       const p=r.p, has=r.total>0;
+      const fill=has?Math.max(p,MIN_BAR_PCT):0;
       const name=escHTML(OBJECTIVES[r.obj]||"");
       html+=`<div class="obar" style="cursor:pointer" title="${r.obj} — ${name} · click to drill this objective" onclick="drillObjective('${r.obj}')">
         <span class="chip" title="${r.obj} — ${name}">${r.obj}</span>
         <span class="oname">${name}</span>
-        <div class="track"><i style="width:${has?p:0}%;background:${has?accColor(p):'var(--line)'}"></i></div>
+        <div class="track"><i style="width:${fill}%;background:${has?accColor(p):'var(--line)'}"></i></div>
         <span class="pct">${has?p+"%":'<span class="muted">—</span>'}</span>
       </div>`;
     });
