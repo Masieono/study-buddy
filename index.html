@@ -3,49 +3,62 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Study Buddy — Study Hub</title>
+<meta name="color-scheme" content="light dark">
+<title>Study Buddy</title>
 <link rel="stylesheet" href="./engine/engine.css">
 <style>
-  .hero{padding:34px 0 8px}
-  .hero h1{font-size:1.8rem}
+  .hero{padding:36px 0 6px}
+  .hero h1{font-size:1.8rem;flex:none}
   .hero p{color:var(--muted);max-width:65ch;margin:10px 0 0}
-  .packgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:16px}
-  .packcard{display:flex;flex-direction:column;align-items:flex-start;gap:10px;background:var(--bg);border:1px solid var(--line);
-    border-radius:12px;padding:18px;margin:0}
-  .packcard .title{font-weight:800;font-size:1rem}
-  .packcard .id{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.76rem;color:var(--muted)}
+  .packgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-top:16px}
+  .packcard{display:flex;flex-direction:column;align-items:flex-start;gap:8px;background:var(--surface);
+    border:1px solid var(--line-strong);border-radius:4px;padding:18px;margin:0}
+  .packcard .title{font-weight:650;font-size:1rem;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .packcard .id{font-family:var(--mono);font-size:.76rem;color:var(--muted)}
   .packcard .open{margin-top:auto}
-  a.btn{display:inline-block;text-decoration:none;background:var(--brand);color:var(--brand-ink);
-    padding:10px 18px;border-radius:10px;font-size:.92rem;font-weight:700;cursor:pointer;transition:.15s}
-  a.btn:hover{filter:brightness(1.07)}
-  a.btn.ghost{background:transparent;color:var(--brand);border:1px solid var(--brand)}
-  a.btn.mini{padding:6px 12px;font-size:.82rem}
-  .footnote{font-size:.8rem;color:var(--muted);margin-top:22px}
-  code{background:var(--chip);padding:1px 6px;border-radius:6px;font-size:.85em}
+  a.btn{display:inline-block;text-decoration:none;background:var(--ink);color:var(--bg);
+    padding:9px 18px;border:1px solid var(--ink);border-radius:4px;font-size:.9rem;font-weight:600;cursor:pointer}
+  a.btn:hover{opacity:.88}
+  a.btn.ghost{background:transparent;color:var(--ink)}
+  a.btn.ghost:hover{background:var(--surface);opacity:1}
+  a.btn.mini{padding:5px 12px;font-size:.82rem}
+  .footnote{font-size:.8rem;color:var(--muted);margin-top:22px;max-width:65ch}
+  code{background:color-mix(in srgb,var(--ink) 7%,transparent);padding:1px 6px;border-radius:3px;
+    font-family:var(--mono);font-size:.85em}
 </style>
 </head>
 <body>
 <header>
   <div class="wrap">
-    <h1 id="appTitle">📚 Study Buddy <span class="badge">Study Hub</span></h1>
-    <nav><a class="btn ghost mini" href="https://github.com/Masieono/study-buddy" target="_blank" rel="noopener">GitHub ↗</a></nav>
+    <h1 id="appTitle">Study Buddy <span class="badge">Study Hub</span></h1>
+    <div class="packswitch">
+      <div class="themes" role="group" aria-label="Theme">
+        <button type="button" data-set="light" title="Light theme" aria-pressed="false">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        </button>
+        <button type="button" data-set="dark" title="Dark theme" aria-pressed="false">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+        </button>
+      </div>
+      <a class="btn ghost mini" href="https://github.com/Masieono/study-buddy" target="_blank" rel="noopener">GitHub</a>
+    </div>
   </div>
 </header>
 <main>
   <div class="hero">
     <h1>Pick a study pack</h1>
     <p>A subject-agnostic study engine: domain-weighted practice tests, spaced-repetition
-      flashcards, PBQ-style ordering/matching drills, typed-recall trainers, and a weak-area
+      flashcards, PBQ-style ordering and matching drills, typed-recall trainers, and a weak-area
       dashboard. Everything runs offline and progress is saved in your browser.</p>
   </div>
 
   <div class="panel">
-    <h2>📦 Available packs</h2>
+    <h2>Available packs</h2>
     <div id="packs" class="packgrid">
       <noscript>
         <div class="packcard"><span class="title">Study packs need JavaScript to list.</span>
-          Open a pack directly: <a href="./packs/aplus-core2-1202/index.html">A+ Core 2</a> ·
-          <a href="./packs/networkplus-n10-009/index.html">Network+</a> ·
+          Open a pack directly: <a href="./packs/aplus-core2-1202/index.html">A+ Core 2</a>,
+          <a href="./packs/networkplus-n10-009/index.html">Network+</a>,
           <a href="./packs/ccna-200-301/index.html">CCNA</a></div>
       </noscript>
     </div>
@@ -58,16 +71,36 @@
     <h2>Running this app</h2>
     <p class="sub">Two supported ways to use Study Buddy:</p>
     <ul>
-      <li><b>Offline file:</b> open this <code>index.html</code> (or any pack's <code>index.html</code>) directly in a browser.</li>
-      <li><b>Container:</b> run <code>./update.sh</code>, then browse to <code>http://localhost:8003/</code>.
+      <li><b>Container (recommended):</b> run <code>./update.sh</code>, then browse to <code>http://localhost:8003/</code>.
         Re-run <code>./update.sh</code> anytime to pull the newest revision, rebuild, and restart.
         Your quiz history and flashcard schedule live in your browser, not the container.</li>
+      <li><b>Offline file:</b> open this <code>index.html</code> (or any pack's <code>index.html</code>) directly in a browser.
+        Self-hosted fonts fall back to system fonts on <code>file://</code> origins; everything else is identical.</li>
     </ul>
   </div>
 </main>
 
 <script src="./packs/manifest.js"></script>
 <script>
+// Theme toggle: same behavior as the engine (system by default, choice persists globally).
+(function(){
+  var root=document.documentElement, buttons=document.querySelectorAll('.themes button');
+  var stored=null; try{stored=localStorage.getItem('sb-theme');}catch(e){}
+  var media=matchMedia('(prefers-color-scheme: dark)');
+  function apply(){
+    var s=null; try{s=localStorage.getItem('sb-theme');}catch(e){}
+    if(s==='light'||s==='dark') root.setAttribute('data-theme',s);
+    else root.removeAttribute('data-theme');
+    var now=(s==='light'||s==='dark')?s:(media.matches?'dark':'light');
+    buttons.forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.set===now));});
+  }
+  apply();
+  media.addEventListener('change',apply);
+  buttons.forEach(function(b){b.addEventListener('click',function(){
+    try{localStorage.setItem('sb-theme',b.dataset.set);}catch(e){}
+    apply();
+  });});
+})();
 (function renderPackList(){
   const host = document.getElementById("packs");
   const packs = Array.isArray(window.STUDY_PACKS) ? window.STUDY_PACKS : [];
@@ -83,7 +116,7 @@
     return '<div class="packcard">' +
       '<span class="title">' + escapeHtml(title) + " " + badge + "</span>" +
       '<span class="id">' + escapeHtml(id) + "</span>" +
-      '<a class="btn open mini" href="./packs/' + encodeURIComponent(id) + '/index.html">Open ▶</a>' +
+      '<a class="btn open mini" href="./packs/' + encodeURIComponent(id) + '/index.html">Open</a>' +
       "</div>";
   }).join("");
 })();

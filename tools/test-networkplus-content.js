@@ -58,14 +58,15 @@ function runtime(packFile,initialStore={}){
   const mkEl=()=>({innerHTML:'',textContent:'',value:'',dataset:{},style:{},disabled:false,open:false,
     classList:{add(){},remove(){},toggle(){},contains(){return false;}},
     addEventListener(){},appendChild(){},insertBefore(){},insertAdjacentHTML(){},focus(){},click(){},scrollIntoView(){},
+    setAttribute(){},removeAttribute(){},getAttribute(){return null;},
     querySelector(){return null;},querySelectorAll(){return [];},selectedOptions:[{textContent:'test'}],parentNode:{insertBefore(){}}});
   const el=id=>{if(!elements.has(id))elements.set(id,mkEl());return elements.get(id);};
-  const doc={title:'',getElementById:el,querySelector:()=>mkEl(),querySelectorAll(selector){
+  const doc={title:'',documentElement:el('documentElement'),getElementById:el,querySelector:()=>mkEl(),querySelectorAll(selector){
     if(selector==='#choices .choice')return [...el('quiz').innerHTML.matchAll(/data-orig="(\d+)"/g)].map(m=>({...mkEl(),dataset:{orig:m[1]}}));
     if(selector==='.pbq-select')return doc.pbqSelects||[];
     return [];
   },createElement:mkEl,addEventListener(){},body:mkEl()};
-  const r={console,document:doc,window:{},alert:m=>alerts.push(m),confirm:()=>true,
+  const r={console,document:doc,window:{},matchMedia:()=>({matches:false,addEventListener(){}}),alert:m=>alerts.push(m),confirm:()=>true,
     localStorage:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=String(v),removeItem:k=>delete store[k]}};
   vm.createContext(r);vm.runInContext(fs.readFileSync(packFile,'utf8')+'\n'+fs.readFileSync(path.join(root,'engine/engine.js'),'utf8'),r);
   return {r,el,doc,store,alerts,run:s=>vm.runInContext(s,r)};
@@ -94,7 +95,7 @@ const drillCmd=app.run('drillDeck.ports.items[0].cmd');app.el('ports-input').val
 app.run('checkDrill("ports");checkDrill("ports");checkDrill("ports",true)');assert.equal(app.run('drillSession.ports.total'),1);assert.equal(app.run('drillSession.ports.correct'),1);
 app.run('nextDrillItem("ports");checkDrill("ports",true);checkDrill("ports",true)');assert.equal(app.run('drillSession.ports.total'),2);
 assert.equal(app.store['networkplus-n10-009_stats'],old['networkplus-n10-009_stats']);assert.ok(app.store['networkplus-n10-009_content-v2_stats']);
-const supplemental=p.QUESTIONS.find(q=>q.practice===false);app.el('qbq').value=supplemental.q;app.run('qbSearch()');assert.match(app.el('qbResults').innerHTML,/Supplemental — excluded from scored practice/);
+const supplemental=p.QUESTIONS.find(q=>q.practice===false);app.el('qbq').value=supplemental.q;app.run('qbSearch()');assert.match(app.el('qbResults').innerHTML,/Supplemental · excluded from scored practice/);
 app.run('quiz={qs:[QUESTIONS[0]],i:0,score:1,scopeLabel:"test",results:[]};finishQuiz()');assert.doesNotMatch(app.el('quiz').innerHTML,/pass line|Passing,/);assert.match(app.el('quiz').innerHTML,/do not predict a scaled/);
 const aplus=runtime(path.join(root,'packs/aplus-core2-1202/pack-data.js'),{'aplus-core2-1202_stats':JSON.stringify({'1.1':{correct:1,total:1}})});
 assert.equal(aplus.run('stats["1.1"].total'),1);assert.equal(aplus.run('LS.stats'),'aplus-core2-1202_stats');

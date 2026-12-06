@@ -43,15 +43,16 @@ function runtime(packSrc, initialStore = {}, opts = {}) {
   const mkEl = () => ({ innerHTML: '', textContent: '', value: '', dataset: {}, style: {}, disabled: false, open: false,
     classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     addEventListener() {}, appendChild() {}, insertBefore() {}, insertAdjacentHTML() {}, focus() {}, click() {}, scrollIntoView() {},
+    setAttribute() {}, removeAttribute() {}, getAttribute() { return null; },
     querySelector() { return null; }, querySelectorAll() { return []; }, selectedOptions: [{ textContent: 'test' }], parentNode: { insertBefore() {} } });
   const el = id => { if (!elements.has(id)) elements.set(id, mkEl()); return elements.get(id); };
-  const doc = { title: '', getElementById: el, querySelector: () => mkEl(), querySelectorAll(selector) {
+  const doc = { title: '', documentElement: el('documentElement'), getElementById: el, querySelector: () => mkEl(), querySelectorAll(selector) {
     if (selector === '#choices .choice') return [...el('quiz').innerHTML.matchAll(/data-orig="(\d+)"/g)].map(m => ({ ...mkEl(), dataset: { orig: m[1] } }));
     if (selector === '.pbq-select') return doc.pbqSelects || [];
     return [];
   }, createElement: mkEl, addEventListener() {}, body: mkEl() };
   const warnings = [];
-  const r = { console: { log() {}, warn: m => warnings.push(String(m)), error() {} }, document: doc, window: {},
+  const r = { console: { log() {}, warn: m => warnings.push(String(m)), error() {} }, document: doc, window: {}, matchMedia: () => ({ matches: false, addEventListener() {} }),
     alert: m => alerts.push(String(m)), confirm: () => true,
     localStorage: { getItem: k => store[k] ?? null,
       setItem: (k, v) => { if (opts.throwOnSave) throw new Error('QuotaExceededError: mock'); store[k] = String(v); },
