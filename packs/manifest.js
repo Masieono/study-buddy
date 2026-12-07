@@ -6,17 +6,17 @@
 window.STUDY_PACKS = [
   {
     "id": "aplus-core2-1202",
-    "title": "🖥️ A+ Core 2 Study Hub",
+    "title": "A+ Core 2 Study Hub",
     "badge": "220-1202 · V15"
   },
   {
     "id": "ccna-200-301",
-    "title": "🧭 CCNA Study Hub",
+    "title": "CCNA Study Hub",
     "badge": "200-301 · v1.1"
   },
   {
     "id": "networkplus-n10-009",
-    "title": "🌐 Network+ Study Hub",
+    "title": "Network+ Study Hub",
     "badge": "N10-009 · V9"
   }
 ];

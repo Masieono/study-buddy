@@ -249,6 +249,7 @@ if (doRender) {
     classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     addEventListener() {}, appendChild() {}, insertBefore() {}, insertAdjacentHTML() {},
     querySelectorAll() { return []; }, querySelector() { return null; }, scrollIntoView() {}, focus() {},
+    setAttribute() {}, removeAttribute() {}, getAttribute() { return null; },
     selectedOptions: [{ textContent: 'x' }], parentNode: { insertBefore() {} } });
   // Shared element cache: the old stub returned a fresh object per lookup, so
   // no cross-call state existed and missing shell elements were invisible.
@@ -258,11 +259,12 @@ if (doRender) {
     console,
     alert: (m) => { throw new Error('unexpected alert: ' + m); },
     window: {},
-    document: { title: '', getElementById: el, querySelector: () => mkEl(), querySelectorAll(selector) {
+    document: { title: '', documentElement: el('documentElement'), getElementById: el, querySelector: () => mkEl(), querySelectorAll(selector) {
       if (selector === '#choices .choice') return [...el('quiz').innerHTML.matchAll(/data-orig="(\d+)"/g)].map(m => ({ ...mkEl(), dataset: { orig: m[1] } }));
       return [];
     }, createElement: mkEl, addEventListener() {}, body: mkEl() },
     localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
     __el: el
   };
   vm.createContext(rctx);
