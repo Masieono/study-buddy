@@ -3463,10 +3463,10 @@ const REFERENCE_SECTIONS = [
  {
  title:"Windows editions — key differences",
  html:`<table><tr><th>Feature</th><th>Home</th><th>Pro / Enterprise</th></tr>
- <tr><td>Domain join</td><td></td><td></td></tr>
- <tr><td>BitLocker</td><td></td><td></td></tr>
- <tr><td>RDP host (incoming)</td><td>(client only)</td><td></td></tr>
- <tr><td>Group Policy Editor (gpedit)</td><td></td><td></td></tr>
+ <tr><td>Domain join</td><td>No</td><td>Yes</td></tr>
+ <tr><td>BitLocker</td><td>No</td><td>Yes</td></tr>
+ <tr><td>RDP host (incoming)</td><td>No (client only)</td><td>Yes</td></tr>
+ <tr><td>Group Policy Editor (gpedit)</td><td>No</td><td>Yes</td></tr>
  </table>`
  },
  {
