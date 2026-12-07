@@ -139,7 +139,7 @@ const packOpenUrl=id=>"../"+id+"/index.html";
     dark.setAttribute("aria-pressed",String(now==="dark"));
   }
   applyTheme();
-  media.addEventListener("change",applyTheme); // while following the system, keep the toggle honest
+  if(media.addEventListener)media.addEventListener("change",applyTheme); // keep the toggle honest while following the system (older Safari lacks this API)
 })();
 
 const refNavBtn = document.querySelector('#nav button[data-tab="ref"]');

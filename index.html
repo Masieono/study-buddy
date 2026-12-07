@@ -95,7 +95,7 @@
     buttons.forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.set===now));});
   }
   apply();
-  media.addEventListener('change',apply);
+  if(media.addEventListener)media.addEventListener('change',apply); // older Safari lacks this API
   buttons.forEach(function(b){b.addEventListener('click',function(){
     try{localStorage.setItem('sb-theme',b.dataset.set);}catch(e){}
     apply();
@@ -103,7 +103,7 @@
 })();
 (function renderPackList(){
   const host = document.getElementById("packs");
-  const packs = Array.isArray(window.STUDY_PACKS) ? window.STUDY_PACKS : [];
+  const packs = Array.isArray(window.STUDY_PACKS) ? window.STUDY_PACKS.filter(function (p) { return p && p.id; }) : [];
   if (!packs.length) {
     host.insertAdjacentHTML("beforeend",
       '<div class="packcard"><b>No packs found.</b><span class="id">Run node tools/build-manifest.js</span></div>');
